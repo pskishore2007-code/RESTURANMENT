@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ember Tide — Bookings</title>
+<style>
+  :root{--crimson:#b5123c;--ink:#2a0d12;--cream:#f4e9d8}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,sans-serif;background:#f4f1ea;color:var(--ink);margin:0;padding:2rem 1.2rem 4rem}
+  h1{font-size:1.4rem;margin:0 0 1.2rem}
+  .bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-bottom:1.2rem}
+  select,button,input{font:inherit;padding:.5rem .8rem;border-radius:8px;border:1px solid #ccb}
+  button{cursor:pointer;background:var(--crimson);color:#fff;border:0}
+  button.ghost{background:#fff;color:var(--ink);border:1px solid #ccb}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px #0001}
+  th,td{text-align:left;padding:.6rem .7rem;border-bottom:1px solid #eee;font-size:.92rem;vertical-align:top}
+  th{background:var(--cream);text-transform:uppercase;font-size:.72rem;letter-spacing:.06em}
+  tr:last-child td{border-bottom:0}
+  .status{display:inline-block;padding:.15rem .55rem;border-radius:99px;font-size:.78rem;font-weight:600}
+  .status.pending{background:#fff3cd;color:#7a5a00}
+  .status.confirmed{background:#d9f2d9;color:#176417}
+  .status.cancelled{background:#f3d9d9;color:#7a1717}
+  .row-actions{display:flex;gap:.4rem;flex-wrap:wrap}
+  .row-actions button{padding:.3rem .6rem;font-size:.8rem}
+  #gate{max-width:360px;margin:4rem auto;text-align:center}
+  #gate input{width:100%;margin:.6rem 0}
+  #msg{font-size:.85rem;color:#7a1717;min-height:1.2em}
+  #empty{padding:2rem;text-align:center;color:#887}
+  .order{font-size:.8rem;color:#665}
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <h1>Ember Tide — admin login</h1>
+  <p>Paste the ADMIN_TOKEN you set in the server's .env file.</p>
+  <input id="token" type="password" placeholder="admin token" autocomplete="off">
+  <button id="enter">Enter</button>
+  <p id="msg"></p>
+</div>
+
+<div id="app" hidden>
+  <h1>Table requests</h1>
+  <div class="bar">
+    <select id="statusFilter">
+      <option value="">All statuses</option>
+      <option value="pending">Pending</option>
+      <option value="confirmed">Confirmed</option>
+      <option value="cancelled">Cancelled</option>
+    </select>
+    <button class="ghost" id="refresh">Refresh</button>
+    <button class="ghost" id="logout">Log out</button>
+    <span id="count" style="margin-left:auto;color:#887;font-size:.85rem"></span>
+  </div>
+  <div id="tableWrap"></div>
+</div>
+
+<script>
+const API = location.origin; // admin.html is served by the same server
+const $ = s => document.querySelector(s);
+const gate = $("#gate"), app = $("#app");
+
+function getToken() { return localStorage.getItem("ember_admin_token") || ""; }
+function setToken(t) { localStorage.setItem("ember_admin_token", t); }
+function clearToken() { localStorage.removeItem("ember_admin_token"); }
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    ...opts,
+    headers: { "Content-Type": "application/json", "x-admin-token": getToken(), ...(opts.headers || {}) },
+  });
+  if (res.status === 401) { clearToken(); showGate("That token was rejected."); throw new Error("unauthorized"); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Request failed.");
+  return body;
+}
+
+function showGate(msg) {
+  gate.hidden = false; app.hidden = true;
+  $("#msg").textContent = msg || "";
+}
+function showApp() { gate.hidden = true; app.hidden = false; load(); }
+
+$("#enter").onclick = async () => {
+  const t = $("#token").value.trim();
+  if (!t) return;
+  setToken(t);
+  try { await api("/api/bookings"); showApp(); }
+  catch { /* showGate already called by api() on 401 */ }
+};
+$("#token").addEventListener("keydown", e => { if (e.key === "Enter") $("#enter").click(); });
+$("#logout").onclick = () => { clearToken(); showGate(""); };
+$("#refresh").onclick = load;
+$("#statusFilter").onchange = load;
+
+function fmtOrder(order) {
+  const items = Object.entries(order || {});
+  if (!items.length) return "—";
+  return items.map(([id, qty]) => `${qty}× ${id}`).join(", ");
+}
+
+async function load() {
+  const status = $("#statusFilter").value;
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  let data;
+  try { data = await api("/api/bookings" + qs); } catch (e) { return; }
+  const rows = data.bookings || [];
+  $("#count").textContent = `${rows.length} request${rows.length === 1 ? "" : "s"}`;
+  if (!rows.length) {
+    $("#tableWrap").innerHTML = `<div id="empty">No bookings yet.</div>`;
+    return;
+  }
+  $("#tableWrap").innerHTML = `
+    <table>
+      <thead><tr>
+        <th>When requested</th><th>Date</th><th>Time</th><th>Seat</th><th>Guests</th>
+        <th>Name</th><th>Phone</th><th>Pre-order</th><th>Status</th><th></th>
+      </tr></thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr data-id="${r.id}">
+            <td>${new Date(r.created_at).toLocaleString()}</td>
+            <td>${r.date}</td>
+            <td>${r.time}</td>
+            <td>${r.seat}</td>
+            <td>${r.guests}</td>
+            <td>${escapeHtml(r.name)}</td>
+            <td>${escapeHtml(r.phone)}</td>
+            <td class="order">${fmtOrder(r.order)}</td>
+            <td><span class="status ${r.status}">${r.status}</span></td>
+            <td class="row-actions">
+              ${r.status !== "confirmed" ? `<button class="ghost" data-act="confirmed">Confirm</button>` : ""}
+              ${r.status !== "cancelled" ? `<button class="ghost" data-act="cancelled">Cancel</button>` : ""}
+              <button class="ghost" data-act="delete">Delete</button>
+            </td>
+          </tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+$("#tableWrap").addEventListener("click", async e => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const tr = btn.closest("tr"), id = tr.dataset.id, act = btn.dataset.act;
+  btn.disabled = true;
+  try {
+    if (act === "delete") {
+      if (!confirm("Delete this booking request permanently?")) { btn.disabled = false; return; }
+      await api(`/api/bookings/${id}`, { method: "DELETE" });
+    } else {
+      await api(`/api/bookings/${id}/status`, { method: "PATCH", body: JSON.stringify({ status: act }) });
+    }
+    load();
+  } catch (e) {
+    alert(e.message || "Something went wrong.");
+    btn.disabled = false;
+  }
+});
+
+// Auto-login if a token is already stored.
+if (getToken()) {
+  api("/api/bookings").then(() => showApp()).catch(() => showGate(""));
+} else {
+  showGate("");
+}
+</script>
+</body>
+</html>

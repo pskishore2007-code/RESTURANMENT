@@ -1,0 +1,19 @@
+{
+  "name": "ember-tide-booking-api",
+  "version": "1.0.0",
+  "description": "Booking backend for the Ember Tide restaurant site: receives table requests from the site's booking form, stores them in SQLite, and exposes a small admin page to view/confirm/cancel them.",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}
