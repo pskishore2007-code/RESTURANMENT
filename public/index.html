@@ -16,7 +16,7 @@
 <style>
 :root{--crimson:#b5123c;--deep:#5c1023;--sun:#f7b801;--cream:#f4e9d8;--ink:#2a0d12}
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth;overflow-x:hidden}
+html{scroll-behavior:smooth;overflow-x:hidden;overscroll-behavior-y:none;-webkit-overflow-scrolling:touch}
 body{font-family:Archivo,system-ui,sans-serif;color:var(--ink);background:#eef2fb;line-height:1.5;overflow-x:clip}
 h1,h2,h3,.price,.logo{font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;line-height:1.05}
 h2{font-size:clamp(2.2rem,5vw,4.2rem);color:var(--crimson);margin-bottom:1.2rem}
@@ -1136,7 +1136,7 @@ $("#form").onsubmit = async e => {
     el.addEventListener("pointerleave", () => { el.style.transform = ""; });
   });
   if (!("IntersectionObserver" in window)) return;
-  const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } }), { threshold: .15 });
+  const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } }), { threshold: 0.08, rootMargin: "0px 0px -30px 0px" });
   document.querySelectorAll("section h2, .builder, #combos > *, .wipe, .offer, #form").forEach(el => { el.classList.add("rv"); io.observe(el); });
 })();
 </script>
